@@ -1,55 +1,51 @@
 # 20262R0136COSE34202
 
-COSE342 Computer Networks (Korea University, Fall 2026) — **Project 2: Congestion Control**
-고려대학교 컴퓨터네트워크(COSE342) 프로젝트 2 제출 코드입니다.
+고려대학교 컴퓨터네트워크(COSE342, 2026년 2학기) **Project 2: Congestion Control** 제출 코드입니다.
 
-## What the project is
+## 프로젝트 소개
 
-The course ran a bidding-game network simulator. Five teammates each run their own
-client against one shared link whose bandwidth is hidden and changes over time.
-Every round each client bids how much data to send, using only its own feedback
-(delivered, lost, penalty). Over-bidding is penalised at 1.5x the lost amount, so the
-controller has to probe the link carefully, much like TCP congestion control.
-Week 1 is a steady link with small variations; Week 2 swings between a low and a high
-level in short runs.
+혼잡 제어를 게임 형태로 체험하는 과제입니다. 팀원 5명이 각자 클라이언트를 실행해서 하나의 링크를 같이 쓰는데,
+링크의 대역폭은 보이지 않고 라운드마다 바뀝니다. 매 라운드 각자 "이번에 얼마나 보낼지"를 bid로 제출하고,
+팀 bid 합이 대역폭을 넘으면 넘친 만큼 데이터가 유실되고 유실량의 1.5배가 페널티로 다시 쌓입니다.
+서버가 알려주는 것은 내 bid, 실제 전달량, 유실량, 페널티뿐이라서, 결국 TCP 혼잡 제어처럼 내 피드백만 보고
+보내는 양을 조절해야 합니다.
 
-## Files
+- **Week 1:** 대역폭이 거의 일정하고 조금씩만 흔들리는 네트워크
+- **Week 2:** 낮은 구간과 높은 구간이 몇 라운드 단위로 번갈아 나오는 네트워크
 
-| File | Content |
+1,000라운드가 끝났을 때 팀 전체에 남은 데이터가 적을수록 순위가 높습니다.
+
+## 파일
+
+| 파일 | 설명 |
 |---|---|
-| `proj2_client.py` | The submitted client. Only the `Algorithm` class is my work; the HTTP and synchronisation code is the course skeleton, unchanged except that the login password is no longer hard-coded. |
+| `proj2_client.py` | 제출한 클라이언트입니다. 제가 작성한 부분은 `Algorithm` 클래스이고, 로그인·HTTP·동기화 부분은 수업에서 준 스켈레톤 그대로입니다. 비밀번호가 코드에 박혀 있던 것만 실행 인자로 받도록 바꿨습니다. |
 
-## Running
+## 실행 방법
 
 ```bash
 python -m pip install requests
-python proj2_client.py --student-id <ID> --password <password>          # Week 1
-python proj2_client.py --student-id <ID> --password <password> --week 2 # Week 2
+python proj2_client.py --student-id <학번> --password <비밀번호>           # Week 1
+python proj2_client.py --student-id <학번> --password <비밀번호> --week 2  # Week 2
 ```
 
-`PROJ2_PASSWORD` can be set instead of `--password`. No credentials or student IDs are
-stored in this repository.
+`--password` 대신 환경변수 `PROJ2_PASSWORD`를 써도 됩니다. 이 저장소에는 학번이나 비밀번호가 들어 있지 않습니다.
 
-## Algorithm in brief
+## 알고리즘 요약
 
-- **Own units.** Every target is expressed in units of the player's own *pace*
-  (initial data / 1,000 rounds), so the same code works for any data allocation and
-  uses nothing about the team.
-- **Steady network (Week 1).** A multiplicative increase/decrease loop on the bid
-  target, tuned so that losses settle near one round in four, which is the newsvendor
-  optimum under a 1.5x penalty. Steps shrink once the target settles and grow again
-  when the observed loss share drifts.
-- **Swinging network (Week 2).** Repeated deep drops switch the controller to a
-  two-state run model. A Bayesian belief over (state, run age) is updated each round
-  from the player's own result; run-length hazards and the two bandwidth levels are
-  learned online, starting from a prior measured in practice. The bid maximises the
-  expected progress one round ahead, including the information the outcome will
-  reveal about the state. If the two levels merge, the controller returns to the
-  steady mode.
-- **Robustness.** Every bid is an `int` clamped to `[0, remaining]`; an unexpected
-  error repeats the previous bid instead of stopping the client.
+- **단위를 내 기준으로 통일:** 모든 목표치를 "내 pace"(초기 데이터 ÷ 1,000라운드) 단위로 둡니다.
+  그래서 데이터 배분이 달라도 같은 코드가 돌고, 팀 인원이나 팀원 정보는 전혀 쓰지 않습니다.
+- **일정한 네트워크(Week 1):** 손실이 없으면 목표를 조금 올리고, 손실이 나면 더 크게 내립니다(AIMD와 비슷한 방식).
+  페널티가 1.5배라서 "4라운드에 1번 정도 손실"이 나는 지점이 가장 유리한데, 그 근처에서 균형이 잡히도록
+  올리고 내리는 폭을 맞췄습니다. 목표가 자리 잡으면 조정 폭을 줄이고, 손실 비율이 벗어나면 다시 키웁니다.
+- **흔들리는 네트워크(Week 2):** 큰 손실이 연달아 나면 "낮음/높음 두 상태가 번갈아 나온다"는 모델로 전환합니다.
+  (현재 상태, 그 상태가 몇 라운드째인지)에 대한 확률을 매 라운드 내 결과로 갱신하고, 구간 길이와 두 수준의 크기는
+  연습 때 측정한 값에서 출발해 실행 중에 계속 보정합니다. bid는 "이번 라운드의 기대 이득 + 결과로 알게 되는 정보
+  덕분에 다음 라운드에 더 얻을 이득"이 가장 큰 값을 고릅니다. 두 수준의 차이가 없어지면 다시 Week 1 방식으로 돌아옵니다.
+- **안전장치:** bid는 항상 0 이상 remaining 이하의 정수로 잘라서 보내고, 예상 못 한 예외가 나도 직전 bid를
+  반복해서 클라이언트가 멈추지 않게 했습니다.
 
-## Rules followed
+## 지킨 규칙
 
-Decisions depend only on this player's own bids and feedback. No team size, teammate
-bids or pre-agreed sending schedules are used.
+팀원이 얼마를 보낼지 알거나 미리 정해 두는 방식은 쓰지 않았습니다. 모든 판단은 제 bid와 제 피드백만으로
+이루어지고, 팀 인원 수 같은 정보도 코드에 없습니다.
